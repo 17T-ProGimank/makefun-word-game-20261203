@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERLEX — forge words before the letters burn</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <span class="flame" aria-hidden="true">&#128293;</span>
+      <span class="title">EMBERLEX</span>
+      <span class="tagline">forge words before the letters burn</span>
+    </div>
+    <div class="top-stats">
+      <div class="stat"><span class="stat-label">SCORE</span><span id="score" class="stat-value">0</span></div>
+      <div class="stat"><span class="stat-label">BEST</span><span id="best" class="stat-value">0</span></div>
+      <div class="stat"><span class="stat-label">LEVEL</span><span id="level" class="stat-value">1</span></div>
+    </div>
+  </header>
+
+  <main id="board-wrap">
+    <section id="play-area">
+      <div id="chain-banner">
+        <span id="chain-label">CHAIN</span>
+        <span id="chain-value">&times;1</span>
+        <span id="chain-hint">bank a word starting with the last letter of the last word to grow the chain</span>
+      </div>
+
+      <div id="tray" role="grid" aria-label="Letter tray"></div>
+
+      <div id="word-bar">
+        <div id="current-word" aria-live="polite"><span class="placeholder">type or click letters&hellip;</span></div>
+        <button id="btn-clear" type="button" title="Clear the word (Backspace)">CLEAR</button>
+        <button id="btn-bank" type="button" title="Bank the word (Enter)">BANK &#9650;</button>
+      </div>
+
+      <div id="feedback" aria-live="polite"></div>
+
+      <div id="controls-row">
+        <button id="btn-quench" type="button" title="Freeze every fuse for 5 seconds (Q)">&#10052; QUENCH <span id="quench-count">1</span></button>
+        <button id="btn-sound" type="button" title="Toggle sound (M)">&#9834; SOUND ON</button>
+        <button id="btn-restart" type="button" title="Restart the round (R)">&#8635; RESTART</button>
+      </div>
+    </section>
+
+    <aside id="side-panel">
+      <div class="panel-box" id="embers-box">
+        <h2>EMBERS</h2>
+        <div id="embers" aria-label="Embers left"></div>
+        <p class="panel-note">A tile that burns out costs one ember. Lose all three and the forge goes cold.</p>
+      </div>
+      <div class="panel-box" id="progress-box">
+        <h2>LEVEL PROGRESS</h2>
+        <div id="level-bar"><div id="level-fill"></div></div>
+        <p class="panel-note"><span id="words-banked">0</span> words banked &middot; next level in <span id="words-to-level">5</span> &middot; fuses burn faster each level</p>
+      </div>
+      <div class="panel-box" id="history-box">
+        <h2>FORGED WORDS</h2>
+        <ol id="history"></ol>
+        <p class="panel-note" id="history-empty">No words forged yet &mdash; your best words will be listed here.</p>
+      </div>
+      <div class="panel-box" id="howto-box">
+        <h2>HOW TO PLAY</h2>
+        <ol class="howto">
+          <li><b>Every letter has a fuse.</b> Use a tile before its fuse runs out, or it burns to ash and costs an ember.</li>
+          <li><b>Bank words of 3+ letters.</b> Click tiles or type, then press Enter. Longer words score more and cool the board.</li>
+          <li><b>Chain words.</b> Start a word with the last letter of the last word to raise the chain multiplier.</li>
+          <li><b>Quench (Q)</b> freezes all fuses for 5 seconds &mdash; one charge per level.</li>
+        </ol>
+        <p class="panel-note">Modes: <b>Ember Rush</b> &mdash; fuses burn, 3 embers, endless. <b>Calm Forge</b> &mdash; no burning fuses, 120 seconds on the clock.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer id="timer-row">
+    <span id="mode-label">EMBER RUSH</span>
+    <span id="clock" class="clock-hidden">&#9201; <span id="clock-value">2:00</span></span>
+    <span id="status-line">Pick a mode and press START.</span>
+  </footer>
+</div>
+
+<div id="overlay" class="overlay-show">
+  <div id="overlay-card">
+    <div class="overlay-flame" aria-hidden="true">&#128293;</div>
+    <h1>EMBERLEX</h1>
+    <p class="overlay-sub">The word game where <b>letters burn</b>.</p>
+    <p class="overlay-rules">
+      Nine letter tiles sit on the forge, each with a burning fuse.
+      Spell words before the letters turn to ash &mdash; bank a word to
+      rekindle the board, chain words letter-to-letter to multiply your score,
+      and keep the embers alive.
+    </p>
+    <div class="mode-pick">
+      <button id="mode-rush" class="mode-btn mode-selected" type="button">
+        <span class="mode-name">&#128293; EMBER RUSH</span>
+        <span class="mode-desc">Fuses burn &middot; 3 embers &middot; endless &middot; how long can you keep the forge lit?</span>
+      </button>
+      <button id="mode-calm" class="mode-btn" type="button">
+        <span class="mode-name">&#10052; CALM FORGE</span>
+        <span class="mode-desc">No burning fuses &middot; 120 seconds &middot; pure word speed, best score wins</span>
+      </button>
+    </div>
+    <button id="btn-start" type="button">START FORGING</button>
+    <p class="overlay-controls">Keyboard: type letters &middot; Enter banks &middot; Backspace clears &middot; Q quenches &middot; R restarts &middot; M mutes. Mouse: click tiles, then BANK.</p>
+  </div>
+</div>
+
+<div id="gameover" class="overlay-hidden">
+  <div id="gameover-card">
+    <h1 id="gameover-title">THE FORGE GOES COLD</h1>
+    <p id="gameover-sub">Your embers burned out.</p>
+    <div class="final-stats">
+      <div class="final-stat"><span class="final-label">FINAL SCORE</span><span id="final-score" class="final-value">0</span></div>
+      <div class="final-stat"><span class="final-label">WORDS FORGED</span><span id="final-words" class="final-value">0</span></div>
+      <div class="final-stat"><span class="final-label">BEST WORD</span><span id="final-best-word" class="final-value">&mdash;</span></div>
+      <div class="final-stat"><span class="final-label">BEST CHAIN</span><span id="final-chain" class="final-value">&times;1</span></div>
+      <div class="final-stat"><span class="final-label">LEVEL REACHED</span><span id="final-level" class="final-value">1</span></div>
+      <div class="final-stat"><span class="final-label">NEW BEST?</span><span id="final-newbest" class="final-value">No</span></div>
+    </div>
+    <button id="btn-again" type="button">FORGE AGAIN</button>
+    <p class="overlay-controls">Press R or Enter to play again.</p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

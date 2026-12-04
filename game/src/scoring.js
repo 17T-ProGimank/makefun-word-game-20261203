@@ -1,37 +1,31 @@
-// Scoring for EMBERLEX: letter values + length bonus, multiplied by the
-// chain. The chain grows when a word starts with the last letter of the
-// previous banked word, and resets when it does not.
-import { CONFIG } from './config.js';
+// BLENDSMITH scoring: points for a brewed blend, the hint price, and the
+// win bonus for attempts still banked when the eighth blend lands.
 
-export function letterValue(letter) {
-  return CONFIG.letterValues[letter] ?? 1;
+export const BLENDSMITH_HINT_COST = 5;
+export const BLENDSMITH_WIN_BONUS_PER_ATTEMPT = 5;
+export const BLENDSMITH_MAX_STREAK_BONUS = 5;
+
+// pointsForBlendFusion — a blend's listed points plus a streak bonus:
+// +1 for each consecutive successful fuse, capped at +5.
+export function pointsForBlendFusion(blend, consecutiveFuses) {
+  const streakBonus = Math.max(
+    0,
+    Math.min(consecutiveFuses, BLENDSMITH_MAX_STREAK_BONUS),
+  );
+  return blend.points + streakBonus;
 }
 
-export function wordBaseScore(word) {
-  let sum = 0;
-  for (const ch of word) sum += letterValue(ch);
-  sum += CONFIG.lengthBonus[word.length] ?? 70;
-  return sum;
+// winBonusForAttemptsLeft — banked attempts are worth 5 points each at a win.
+export function winBonusForAttemptsLeft(attemptsLeft) {
+  return Math.max(0, attemptsLeft) * BLENDSMITH_WIN_BONUS_PER_ATTEMPT;
 }
 
-// Chain rule: chaining needs the new word to start with the previous
-// word's last letter. Returns the chain count after this word.
-export function chainAfter(previousWord, newWord, currentChain) {
-  if (!previousWord) return 1;
-  const last = previousWord[previousWord.length - 1];
-  return newWord[0] === last ? currentChain + 1 : 1;
+// hintCostPoints — flat price of one hint; the score never drops below 0.
+export function hintCostPoints() {
+  return BLENDSMITH_HINT_COST;
 }
 
-// Full points for banking `word` at the given chain count.
-export function scoreWord(word, chain) {
-  return wordBaseScore(word) * chain;
-}
-
-// How many words of a banked list start a chain (for the stats screen).
-export function countChains(words) {
-  let chains = 0;
-  for (let i = 1; i < words.length; i++) {
-    if (words[i][0] === words[i - 1][words[i - 1].length - 1]) chains++;
-  }
-  return chains;
+// applyHintCost — subtract the hint price from a score, floored at zero.
+export function applyHintCost(score) {
+  return Math.max(0, score - BLENDSMITH_HINT_COST);
 }

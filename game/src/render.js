@@ -1,241 +1,213 @@
-// Rendering for EMBERLEX: every DOM update the game makes, in one place.
-// The tray is rebuilt only when its tiles change; fuse bars update in place
-// so the drain animation stays smooth.
-import { CONFIG } from './config.js';
+// BLENDSMITH render: every DOM update — rack, forge flash, brew book,
+// header numbers, feedback line, how-to panel and the end overlay.
+//
+// The renderer never changes the rules; it only paints the state that
+// state.js produces, so a repaint is always safe to call after any event.
 
-const $ = (id) => document.getElementById(id);
+import {
+  BLENDSMITH_TARGET_BLENDS,
+  BLENDSMITH_TOTAL_ATTEMPTS,
+  bestBrewedBlends,
+} from './state.js';
 
-export function createRenderer(game) {
+// createBlendRenderer — bind the renderer to the page's element ids.
+export function createBlendRenderer(state) {
   const els = {
-    score: $('score'),
-    best: $('best'),
-    level: $('level'),
-    chainValue: $('chain-value'),
-    tray: $('tray'),
-    currentWord: $('current-word'),
-    btnBank: $('btn-bank'),
-    btnClear: $('btn-clear'),
-    btnRestart: $('btn-restart'),
-    feedback: $('feedback'),
-    btnQuench: $('btn-quench'),
-    quenchCount: $('quench-count'),
-    btnSound: $('btn-sound'),
-    embers: $('embers'),
-    levelFill: $('level-fill'),
-    wordsBanked: $('words-banked'),
-    wordsToLevel: $('words-to-level'),
-    history: $('history'),
-    historyEmpty: $('history-empty'),
-    modeLabel: $('mode-label'),
-    clock: $('clock'),
-    clockValue: $('clock-value'),
-    statusLine: $('status-line'),
-    overlay: $('overlay'),
-    gameover: $('gameover'),
-    gameoverTitle: $('gameover-title'),
-    gameoverSub: $('gameover-sub'),
-    finalScore: $('final-score'),
-    finalWords: $('final-words'),
-    finalBestWord: $('final-best-word'),
-    finalChain: $('final-chain'),
-    finalLevel: $('final-level'),
-    finalNewbest: $('final-newbest'),
+    score: document.getElementById('score'),
+    blendsCount: document.getElementById('blends-count'),
+    attemptsCount: document.getElementById('attempts-count'),
+    goalLine: document.getElementById('goal-line'),
+    rack: document.getElementById('rack'),
+    forge: document.getElementById('forge'),
+    forgeWord: document.getElementById('forge-word'),
+    forgeClue: document.getElementById('forge-clue'),
+    feedback: document.getElementById('feedback'),
+    brewedList: document.getElementById('brewed-list'),
+    brewedEmpty: document.getElementById('brewed-empty'),
+    btnFuse: document.getElementById('btn-fuse'),
+    btnHint: document.getElementById('btn-hint'),
+    btnHowto: document.getElementById('btn-howto'),
+    btnRestart: document.getElementById('btn-restart'),
+    howtoOverlay: document.getElementById('howto-overlay'),
+    btnCloseHowto: document.getElementById('btn-close-howto'),
+    endOverlay: document.getElementById('end-overlay'),
+    endTitle: document.getElementById('end-title'),
+    endSub: document.getElementById('end-sub'),
+    endScore: document.getElementById('end-score'),
+    endBlends: document.getElementById('end-blends'),
+    endBest: document.getElementById('end-best'),
+    btnAgain: document.getElementById('btn-again'),
   };
 
-  let tileNodes = new Map(); // tile id -> { root, fuseFill }
-  let lastTraySignature = '';
-
-  function traySignature() {
-    if (!game.tray) return '';
-    return game.tray.tiles.map((t) => `${t.id}:${t.letter}:${t.selected}`).join('|');
+  function renderBlendHeader() {
+    els.score.textContent = String(state.score);
+    els.blendsCount.textContent = `${state.brewed.length}/${BLENDSMITH_TARGET_BLENDS}`;
+    els.attemptsCount.textContent = `${state.attemptsLeft}/${BLENDSMITH_TOTAL_ATTEMPTS}`;
+    els.attemptsCount.classList.toggle('low', state.attemptsLeft <= 3);
+    els.goalLine.textContent =
+      `Goal: brew ${BLENDSMITH_TARGET_BLENDS} blends before your ` +
+      `${BLENDSMITH_TOTAL_ATTEMPTS} fuse attempts run out.`;
   }
 
-  function buildTray() {
-    els.tray.innerHTML = '';
-    tileNodes = new Map();
-    if (!game.tray) return;
-    for (const tile of game.tray.tiles) {
-      const node = document.createElement('div');
-      node.className = 'tile';
-      node.setAttribute('role', 'gridcell');
-      node.dataset.tileId = tile.id;
-      node.innerHTML =
-        `<span class="value">${tile.value}</span>` +
-        `<span class="letter">${tile.letter}</span>` +
-        `<span class="fuse-track"><span class="fuse-fill"></span></span>`;
-      node.addEventListener('click', () => game.pickTile(tile));
-      els.tray.appendChild(node);
-      tileNodes.set(tile.id, {
-        root: node,
-        fuseFill: node.querySelector('.fuse-fill'),
+  function renderBlendRack() {
+    els.rack.innerHTML = '';
+    state.rack.forEach((word, index) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'rack-card';
+      card.dataset.index = String(index);
+      card.setAttribute('aria-label', `Card ${index + 1}: ${word}`);
+      if (state.selected.includes(index)) card.classList.add('selected');
+      if (state.phase !== 'playing') card.disabled = true;
+      const key = document.createElement('span');
+      key.className = 'card-key';
+      key.textContent = String(index + 1);
+      const label = document.createElement('span');
+      label.className = 'card-word';
+      label.textContent = word;
+      card.appendChild(key);
+      card.appendChild(label);
+      els.rack.appendChild(card);
+    });
+    els.btnFuse.disabled =
+      state.phase !== 'playing' || state.selected.length !== 2;
+    els.btnHint.disabled = state.phase !== 'playing';
+  }
+
+  function renderBlendForge() {
+    if (state.lastFuse) {
+      els.forge.classList.add('lit');
+      els.forgeWord.textContent = state.lastFuse.word;
+      els.forgeClue.textContent = `${state.lastFuse.a} + ${state.lastFuse.b} — ${state.lastFuse.clue} (+${state.lastFuse.points})`;
+    } else {
+      els.forge.classList.remove('lit');
+      els.forgeWord.textContent = '—';
+      els.forgeClue.textContent =
+        'The forge is cold. Fuse two cards to spark it.';
+    }
+  }
+
+  function renderBlendBrewBook() {
+    els.brewedList.innerHTML = '';
+    if (state.brewed.length === 0) {
+      els.brewedEmpty.hidden = false;
+      return;
+    }
+    els.brewedEmpty.hidden = true;
+    state.brewed.forEach((brewed, i) => {
+      const item = document.createElement('li');
+      const num = document.createElement('span');
+      num.className = 'brew-num';
+      num.textContent = `${i + 1}.`;
+      const word = document.createElement('b');
+      word.textContent = brewed.word;
+      const clue = document.createElement('span');
+      clue.className = 'brew-clue';
+      clue.textContent = ` — ${brewed.clue}`;
+      const pts = document.createElement('span');
+      pts.className = 'brew-points';
+      pts.textContent = ` +${brewed.points}`;
+      item.appendChild(num);
+      item.appendChild(word);
+      item.appendChild(clue);
+      item.appendChild(pts);
+      els.brewedList.appendChild(item);
+    });
+  }
+
+  function renderBlendFeedback() {
+    els.feedback.textContent = state.feedback.text;
+    els.feedback.className = `feedback-${state.feedback.kind}`;
+  }
+
+  function renderBlendHintLine() {
+    if (state.hint) {
+      els.feedback.textContent = `Hint (−${state.hint.cost} pts): ${state.hint.clue}`;
+      els.feedback.className = 'feedback-info';
+    }
+  }
+
+  function showBlendHowTo() {
+    els.howtoOverlay.classList.remove('overlay-hidden');
+    els.howtoOverlay.classList.add('overlay-show');
+  }
+
+  function hideBlendHowTo() {
+    els.howtoOverlay.classList.add('overlay-hidden');
+    els.howtoOverlay.classList.remove('overlay-show');
+  }
+
+  function showBlendEnd() {
+    const won = state.phase === 'won';
+    els.endTitle.textContent = won
+      ? 'MASTER BLENDSMITH!'
+      : 'THE FORGE GOES COLD';
+    els.endSub.textContent = won
+      ? `All ${BLENDSMITH_TARGET_BLENDS} blends brewed — the forge sings your name.`
+      : `You brewed ${state.brewed.length} of ${BLENDSMITH_TARGET_BLENDS} blends before the attempts ran out.`;
+    els.endScore.textContent = String(state.score);
+    els.endBlends.textContent = `${state.brewed.length}/${BLENDSMITH_TARGET_BLENDS}`;
+    const best = bestBrewedBlends(state, 3);
+    els.endBest.innerHTML = '';
+    if (best.length === 0) {
+      const none = document.createElement('li');
+      none.textContent = 'No blends brewed this round.';
+      els.endBest.appendChild(none);
+    } else {
+      best.forEach((brewed) => {
+        const item = document.createElement('li');
+        const word = document.createElement('b');
+        word.textContent = brewed.word;
+        const clue = document.createElement('span');
+        clue.textContent = ` — ${brewed.clue} (+${brewed.points})`;
+        item.appendChild(word);
+        item.appendChild(clue);
+        els.endBest.appendChild(item);
       });
     }
-    lastTraySignature = traySignature();
+    els.endOverlay.classList.remove('overlay-hidden');
+    els.endOverlay.classList.add('overlay-show');
   }
 
-  function updateTray() {
-    if (!game.tray) return;
-    if (traySignature() !== lastTraySignature) buildTray();
-    for (const tile of game.tray.tiles) {
-      const entry = tileNodes.get(tile.id);
-      if (!entry) continue;
-      const { root, fuseFill } = entry;
-      root.classList.toggle('selected', tile.selected);
-      root.classList.toggle('calm-mode', game.mode.fuseStartSeconds <= 0);
-      const frozen = game.frozen();
-      const ratio = tile.fuse === Infinity ? 1 : Math.max(0, tile.fuse / tile.fuseMax);
-      fuseFill.style.width = `${Math.round(ratio * 100)}%`;
-      root.classList.toggle('fuse-low', tile.fuse !== Infinity && tile.fuse < 4 && !frozen);
-      root.classList.toggle('fuse-frozen', frozen);
-      if (tile.burning) {
-        root.classList.add('burning');
-        tile.burning = false;
-      }
-    }
+  function hideBlendEnd() {
+    els.endOverlay.classList.add('overlay-hidden');
+    els.endOverlay.classList.remove('overlay-show');
   }
 
-  function updateWordBar() {
-    const word = game.currentWord();
-    if (!word) {
-      els.currentWord.innerHTML = '<span class="placeholder">type or click letters&hellip;</span>';
-    } else {
-      els.currentWord.textContent = word;
-    }
-    els.btnBank.disabled = word.length < CONFIG.minWordLength;
+  function flashBlendForge() {
+    els.forge.classList.remove('forge-flash');
+    void els.forge.offsetWidth;
+    els.forge.classList.add('forge-flash');
   }
 
-  function flashWordBar(kind) {
-    els.currentWord.classList.remove('invalid', 'good');
-    void els.currentWord.offsetWidth; // restart the animation
-    if (kind) els.currentWord.classList.add(kind);
+  function shakeBlendRack() {
+    els.rack.classList.remove('rack-shake');
+    void els.rack.offsetWidth;
+    els.rack.classList.add('rack-shake');
   }
 
-  function updateStats() {
-    els.score.textContent = game.score;
-    els.best.textContent = game.best;
-    els.level.textContent = game.level;
-    els.chainValue.textContent = `×${game.chain}`;
-    els.chainValue.classList.toggle('chain-hot', game.chain >= 3);
-    els.modeLabel.textContent = game.mode.label;
-    els.embers.innerHTML = '';
-    if (game.mode.embers > 0) {
-      for (let i = 0; i < game.mode.embers; i++) {
-        const span = document.createElement('span');
-        span.textContent = '🔥';
-        span.className = i < game.embers ? 'ember-lit' : 'ember-out';
-        els.embers.appendChild(span);
-      }
-    } else {
-      els.embers.textContent = '—';
-    }
-    const progress = Math.min(1, game.wordsThisLevel / CONFIG.wordsPerLevel);
-    els.levelFill.style.width = `${Math.round(progress * 100)}%`;
-    els.wordsBanked.textContent = game.wordsBanked;
-    els.wordsToLevel.textContent = CONFIG.wordsPerLevel - game.wordsThisLevel;
-    els.quenchCount.textContent = game.quenchCharges;
-    els.btnQuench.disabled = game.quenchCharges <= 0 || game.phase !== 'playing';
-    els.btnQuench.classList.toggle('frozen-active', game.frozen());
-    if (game.clockRunning()) {
-      els.clock.classList.remove('clock-hidden');
-      const total = Math.ceil(game.clockLeft);
-      els.clockValue.textContent = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-      els.clock.classList.toggle('clock-low', game.clockLeft < 15);
-    } else {
-      els.clock.classList.add('clock-hidden');
-    }
-    els.history.innerHTML = '';
-    for (const entry of game.history) {
-      const li = document.createElement('li');
-      const word = document.createElement('span');
-      word.className = 'hw';
-      word.textContent = entry.word.toUpperCase();
-      const points = document.createElement('span');
-      points.className = 'hp';
-      points.textContent = `+${entry.points}`;
-      li.appendChild(word);
-      if (entry.chain > 1) {
-        const chain = document.createElement('span');
-        chain.className = 'hc';
-        chain.textContent = `chain ×${entry.chain}`;
-        li.appendChild(chain);
-      }
-      li.appendChild(points);
-      els.history.appendChild(li);
-    }
-    els.historyEmpty.style.display = game.history.length === 0 ? '' : 'none';
-  }
-
-  function setFeedback(html, tone) {
-    els.feedback.innerHTML = html ? `<span class="fb-${tone}">${html}</span>` : '';
-  }
-
-  function setStatus(text) {
-    els.statusLine.textContent = text;
-  }
-
-  function showPopup(text, x, y) {
-    const pop = document.createElement('div');
-    pop.className = 'score-pop';
-    pop.textContent = text;
-    pop.style.left = `${x}px`;
-    pop.style.top = `${y}px`;
-    document.getElementById('play-area').appendChild(pop);
-    window.setTimeout(() => pop.remove(), 1150);
-  }
-
-  function showTitle() {
-    els.overlay.classList.remove('overlay-hidden');
-    els.overlay.classList.add('overlay-show');
-    els.gameover.classList.add('overlay-hidden');
-    els.gameover.classList.remove('overlay-show');
-  }
-
-  function showGameOver(result) {
-    els.overlay.classList.add('overlay-hidden');
-    els.gameover.classList.remove('overlay-hidden');
-    els.gameover.classList.add('overlay-show');
-    els.gameoverTitle.textContent =
-      result.reason === 'time' ? 'TIME IN THE FORGE' : 'THE FORGE GOES COLD';
-    els.gameoverSub.textContent =
-      result.reason === 'time'
-        ? 'Two minutes of forging, done — here is what you made.'
-        : 'Your embers burned out.';
-    els.finalScore.textContent = result.score;
-    els.finalWords.textContent = result.words;
-    els.finalBestWord.textContent = result.bestWord
-      ? `${result.bestWord.toUpperCase()} (+${result.bestWordPoints})`
-      : '—';
-    els.finalChain.textContent = `×${result.bestChain}`;
-    els.finalLevel.textContent = result.level;
-    els.finalNewbest.textContent = result.newBest ? 'YES! 🔥' : 'No';
-  }
-
-  function hideOverlays() {
-    els.overlay.classList.add('overlay-hidden');
-    els.overlay.classList.remove('overlay-show');
-    els.gameover.classList.add('overlay-hidden');
-    els.gameover.classList.remove('overlay-show');
-  }
-
-  function renderAll() {
-    updateTray();
-    updateWordBar();
-    updateStats();
+  function renderAllBlend() {
+    renderBlendHeader();
+    renderBlendRack();
+    renderBlendForge();
+    renderBlendBrewBook();
+    renderBlendFeedback();
   }
 
   return {
     els,
-    buildTray,
-    updateTray,
-    updateWordBar,
-    updateStats,
-    renderAll,
-    flashWordBar,
-    setFeedback,
-    setStatus,
-    showPopup,
-    showTitle,
-    showGameOver,
-    hideOverlays,
+    renderAll: renderAllBlend,
+    renderHeader: renderBlendHeader,
+    renderRack: renderBlendRack,
+    renderForge: renderBlendForge,
+    renderBrewBook: renderBlendBrewBook,
+    renderFeedback: renderBlendFeedback,
+    renderHintLine: renderBlendHintLine,
+    showHowTo: showBlendHowTo,
+    hideHowTo: hideBlendHowTo,
+    showEnd: showBlendEnd,
+    hideEnd: hideBlendEnd,
+    flashForge: flashBlendForge,
+    shakeRack: shakeBlendRack,
   };
 }

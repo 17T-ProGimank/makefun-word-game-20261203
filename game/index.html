@@ -3,89 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BLENDSMITH — fuse two words into one</title>
-<link rel="stylesheet" href="styles.css">
+<title>RANSOM NOTE — a word game</title>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand">
-      <span class="anvil" aria-hidden="true">&#9874;</span>
-      <span class="title">BLENDSMITH</span>
-      <span class="tagline">fuse two words into one</span>
-    </div>
-    <div class="top-stats">
-      <div class="stat"><span class="stat-label">SCORE</span><span id="score" class="stat-value">0</span></div>
-      <div class="stat"><span class="stat-label">BLENDS</span><span id="blends-count" class="stat-value">0/8</span></div>
-      <div class="stat"><span class="stat-label">ATTEMPTS</span><span id="attempts-count" class="stat-value">12/12</span></div>
-    </div>
+    <div class="brand"><span class="brand-mark">&#9998;</span> RANSOM NOTE</div>
+    <div class="timer" id="timer">3:00</div>
+    <div class="score" id="score">SCORE 0</div>
   </header>
 
-  <p id="goal-line" class="goal-line">Goal: brew 8 blends before your 12 fuse attempts run out.</p>
-
-  <main id="board-wrap">
-    <section id="play-area" aria-label="Forge">
-      <div id="forge" class="forge-cold">
-        <span class="forge-label">THE FORGE</span>
-        <span id="forge-word" class="forge-word">&mdash;</span>
-        <span id="forge-clue" class="forge-clue">The forge is cold. Fuse two cards to spark it.</span>
+  <main id="board">
+    <section id="demands" aria-label="Demands"></section>
+    <section id="side">
+      <div id="target-line" aria-live="polite"></div>
+      <div id="note" aria-label="Current word"></div>
+      <div id="actions">
+        <button id="submit-btn" data-action="submit" type="button">SUBMIT &#9166;</button>
+        <button id="hint-btn" data-action="hint" type="button">HINT &minus;15</button>
+        <button id="howto-btn" data-action="howto" type="button">HOW TO PLAY</button>
+        <button id="restart-btn" data-action="restart" type="button">RESTART (R)</button>
       </div>
-
-      <div id="rack" role="group" aria-label="Word rack — pick two cards to fuse"></div>
-
-      <div id="controls-row">
-        <button id="btn-fuse" type="button" title="Fuse the two selected cards (Enter)">FUSE &#9874;</button>
-        <button id="btn-hint" type="button" title="Reveal a clue for a blend on the rack (−5 pts, H)">HINT &minus;5</button>
-        <button id="btn-howto" type="button" title="How to play">HOW TO PLAY</button>
-        <button id="btn-restart" type="button" title="Restart the round (R)">&#8635; RESTART</button>
-      </div>
-
-      <div id="feedback" class="feedback-info" aria-live="polite">Pick two cards that fuse into one new word.</div>
-      <p class="keys-hint">Keys: 1&ndash;8 pick a card &middot; Enter fuses &middot; H hints &middot; R restarts &middot; Esc clears the pick</p>
+      <p id="message" aria-live="polite"></p>
+      <p id="keys-hint">Click a demand or press 1&ndash;6 &middot; type A&ndash;Z to spell &middot; Backspace returns a letter &middot; Esc clears &middot; Enter submits &middot; H hints</p>
     </section>
-
-    <aside id="side-panel">
-      <div class="panel-box" id="brewbook-box">
-        <h2>BREW BOOK</h2>
-        <ol id="brewed-list"></ol>
-        <p class="panel-note" id="brewed-empty">No blends brewed yet &mdash; your forged words will be listed here.</p>
-      </div>
-      <div class="panel-box" id="goal-box">
-        <h2>THE JOB</h2>
-        <p class="panel-note">Brew <b>8 blends</b> before your <b>12 fuse attempts</b> run out. A wrong pair costs one attempt. A hint costs 5 points but never an attempt.</p>
-      </div>
-    </aside>
   </main>
-</div>
 
-<div id="howto-overlay" class="overlay-hidden">
-  <div id="howto-card">
-    <h1>HOW TO PLAY</h1>
-    <ol class="howto">
-      <li><b>Pick two word cards</b> that fuse into one real word — SMOKE + FOG makes SMOG.</li>
-      <li><b>Press FUSE</b> (or Enter). A real blend glows in the forge and scores; a miss costs one of your 12 attempts.</li>
-      <li><b>Brew 8 blends</b> before the attempts run out. Stuck? HINT (&minus;5 pts) reveals a clue for a blend on the rack.</li>
-    </ol>
-    <button id="btn-close-howto" type="button">START FORGING</button>
-    <p class="overlay-controls">Keys: 1&ndash;8 pick &middot; Enter fuse &middot; H hint &middot; R restart &middot; Esc clear.</p>
-  </div>
-</div>
+  <section id="pile-wrap">
+    <div id="pile-label">THE PILE &mdash; cut-out letters. Click to spell. Every letter you use is gone for good.</div>
+    <div id="pile"></div>
+  </section>
 
-<div id="end-overlay" class="overlay-hidden">
-  <div id="end-card">
-    <h1 id="end-title">MASTER BLENDSMITH!</h1>
-    <p id="end-sub">All 8 blends brewed.</p>
-    <div class="final-stats">
-      <div class="final-stat"><span class="final-label">FINAL SCORE</span><span id="end-score" class="final-value">0</span></div>
-      <div class="final-stat"><span class="final-label">BLENDS BREWED</span><span id="end-blends" class="final-value">0/8</span></div>
-    </div>
-    <h2>BEST BLENDS</h2>
-    <ol id="end-best"></ol>
-    <button id="btn-again" type="button">PLAY AGAIN</button>
-    <p class="overlay-controls">Press R or Enter to play again.</p>
-  </div>
+  <div id="overlay"></div>
 </div>
-
-<script type="module" src="src/main.js"></script>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,102 +1,35 @@
-// BLENDSMITH bootstrap: build the state, wire input and rendering, and
-// stage a ?shot= when one is requested. Timers exist only for the fuse
-// animation (the forge glow and the miss shake clear themselves).
+// RANSOM NOTE — boot. Parses ?shot= and ?seed=, builds the game, then
+// either stages a frozen screenshot scene or starts the live loop.
+import { createGame, tick } from './state.js';
+import { render } from './render.js';
+import { bindInput } from './input.js';
+import { stageShot } from './shots.js';
 
-import {
-  clearBlendSelection,
-  newBlendGame,
-  restartBlendGame,
-  selectBlendCard,
-  tryBlendFuse,
-  useBlendHint,
-} from './state.js';
-import { createBlendRenderer } from './render.js';
-import { bindBlendInput } from './input.js';
-import { readBlendShotParams, stageBlendShot } from './shots.js';
-
-const FORGE_GLOW_MS = 1800;
-const RACK_SHAKE_MS = 550;
-
-let forgeGlowTimer = null;
-let rackShakeTimer = null;
-
-function clearForgeGlowLater(renderer) {
-  if (forgeGlowTimer) clearTimeout(forgeGlowTimer);
-  forgeGlowTimer = setTimeout(() => {
-    renderer.els.forge.classList.remove('forge-flash');
-  }, FORGE_GLOW_MS);
+function parseQuery() {
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot') || '';
+  const rawSeed = params.get('seed');
+  const seed = rawSeed === null || rawSeed === '' ? 1 : Number(rawSeed);
+  return { shot, seed: Number.isFinite(seed) ? Math.floor(seed) : 1 };
 }
 
-function clearRackShakeLater(renderer) {
-  if (rackShakeTimer) clearTimeout(rackShakeTimer);
-  rackShakeTimer = setTimeout(() => {
-    renderer.els.rack.classList.remove('rack-shake');
-  }, RACK_SHAKE_MS);
-}
+const { shot, seed } = parseQuery();
+const state = createGame(seed);
 
-// startBlendGame — create the round, renderer and input in one place.
-function startBlendGame() {
-  const params = readBlendShotParams();
-  const seed = params ? params.seed : (Date.now() % 2147483647) || 1;
-  const state = newBlendGame(seed);
-  const renderer = createBlendRenderer(state);
-
-  const actions = {
-    selectCard(index) {
-      selectBlendCard(state, index);
-      renderer.renderAll();
-    },
-    fuse() {
-      const result = tryBlendFuse(state);
-      renderer.renderAll();
-      if (result.ok) {
-        renderer.flashForge();
-        clearForgeGlowLater(renderer);
-      } else if (result.reason === 'no-blend') {
-        renderer.shakeRack();
-        clearRackShakeLater(renderer);
-      }
-      if (state.phase === 'won' || state.phase === 'lost') {
-        renderer.showEnd();
-      }
-    },
-    hint() {
-      const result = useBlendHint(state);
-      renderer.renderAll();
-      if (result.ok) renderer.renderHintLine();
-    },
-    restart() {
-      restartBlendGame(state, (Date.now() % 2147483647) || 1);
-      renderer.hideEnd();
-      renderer.hideHowTo();
-      renderer.renderAll();
-    },
-    openHowTo() {
-      renderer.showHowTo();
-    },
-    closeHowTo() {
-      renderer.hideHowTo();
-    },
-    escape() {
-      const overlay = renderer.els.howtoOverlay;
-      const howtoOpen = overlay.classList.contains('overlay-show');
-      if (howtoOpen) {
-        renderer.hideHowTo();
-      } else {
-        clearBlendSelection(state);
-        renderer.renderAll();
-      }
-    },
+if (shot) {
+  // Staged scene: play the scripted moves, render once, never tick.
+  stageShot(shot, state);
+  render(state);
+} else {
+  bindInput(state, {});
+  render(state);
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(1, Math.max(0, (now - last) / 1000));
+    last = now;
+    tick(state, dt);
+    render(state);
+    window.requestAnimationFrame(loop);
   };
-
-  bindBlendInput(state, renderer, actions);
-  renderer.renderAll();
-
-  if (params) {
-    stageBlendShot(state, renderer, params);
-  }
-
-  return { state, renderer, actions };
+  window.requestAnimationFrame(loop);
 }
-
-startBlendGame();

@@ -1,114 +1,77 @@
-// BLENDSMITH shots: deterministic ?shot= staging for screenshots.
-//
-// Every shot is produced by the game's own code paths — newBlendGame,
-// selectBlendCard and tryBlendFuse — never by poking the DOM directly.
-// ?seed= picks the deal; it defaults to 1 when absent.
+// RANSOM NOTE — staged screenshot scenes for ?shot=howto|play|pay|over.
+// Each scene plays the real rules forward from a fresh seed-1 game with
+// scripted moves only: no Math.random, no Date, no localStorage. The timer
+// is frozen at the staged value because main.js renders once and never
+// starts the loop for a shot.
+import { pickTile, submitWord, targetDemand } from './state.js';
 
-import { findBlendByWord } from './deck.js';
-import {
-  findAvailableBlendPairs,
-  newBlendGame,
-  redealRackWithBlend,
-  restartBlendGame,
-  selectBlendCard,
-  tryBlendFuse,
-} from './state.js';
-
-// readBlendShotParams — ?shot=play|fuse|howto|over and ?seed= from the URL.
-export function readBlendShotParams() {
-  const params = new URLSearchParams(window.location.search);
-  const shot = params.get('shot');
-  if (!shot) return null;
-  const seed = Number(params.get('seed') || '1') || 1;
-  return { shot, seed };
+/** Spell one demand's answer from the pile and submit it. */
+function payDemand(state, index) {
+  targetDemand(state, index);
+  const word = state.demands[index].word;
+  for (const letter of word) {
+    const tile = state.pile.find((t) => t.where === 'pile' && t.letter === letter);
+    if (!tile) return false;
+    pickTile(state, tile.id);
+  }
+  submitWord(state);
+  return state.demands[index].paid;
 }
 
-// brewOneRealBlend — fuse the first fusable pair on the rack, for real.
-function brewOneRealBlend(state) {
-  const pairs = findAvailableBlendPairs(state);
-  if (pairs.length === 0) return false;
-  const pair = pairs[0];
-  selectBlendCard(state, pair.first);
-  selectBlendCard(state, pair.second);
-  const result = tryBlendFuse(state);
-  return result.ok;
+/** Build (but do not submit) the first `count` letters of a demand. */
+function buildPartial(state, index, count) {
+  targetDemand(state, index);
+  const word = state.demands[index].word;
+  for (let i = 0; i < count && i < word.length; i += 1) {
+    const tile = state.pile.find((t) => t.where === 'pile' && t.letter === word[i]);
+    if (!tile) return;
+    pickTile(state, tile.id);
+  }
 }
 
-// stageBlendShot — drive the game into one fixed, screenshot-ready state.
-export function stageBlendShot(state, renderer, shot) {
-  restartBlendGame(state, shot.seed);
-
-  if (shot.shot === 'play') {
-    // Mid-game: three blends brewed, score above zero, rack full, and one
-    // fusable pair left selected so the FUSE button reads as armed.
-    for (let i = 0; i < 3; i += 1) brewOneRealBlend(state);
-    const pairs = findAvailableBlendPairs(state);
-    if (pairs.length > 0) {
-      selectBlendCard(state, pairs[0].first);
-      selectBlendCard(state, pairs[0].second);
-    }
-    state.feedback = {
-      text: 'Three blends brewed — the forge is warming up. Keep fusing!',
-      kind: 'good',
-    };
-    renderer.hideEnd();
-    renderer.renderAll();
-    return { kind: 'play', brewed: state.brewed.length, score: state.score };
+/**
+ * Set `state` to the named scene and return the screen to show and the
+ * score on display. Unknown names fall back to the title scene.
+ */
+export function stageShot(name, state) {
+  if (name === 'howto') {
+    state.status = 'title';
+    state.showHowto = true;
+    return { screen: 'title', best: 0 };
   }
 
-  if (shot.shot === 'fuse') {
-    // The moment just after a successful fuse: SMOG glows in the forge
-    // with its clue visible. Falls back to the first catalog blend if the
-    // data file ever drops SMOG.
-    const smog = findBlendByWord('SMOG');
-    redealRackWithBlend(state, smog ? 'SMOG' : smog);
-    const pairs = findAvailableBlendPairs(state);
-    const target =
-      pairs.find((pair) => pair.blend.word === 'SMOG') || pairs[0];
-    if (target) {
-      selectBlendCard(state, target.first);
-      selectBlendCard(state, target.second);
-      tryBlendFuse(state);
-    }
-    renderer.hideEnd();
-    renderer.renderAll();
-    renderer.flashForge();
-    return { kind: 'fuse', word: state.lastFuse ? state.lastFuse.word : null };
+  state.status = 'play';
+  state.showHowto = false;
+
+  if (name === 'play') {
+    payDemand(state, 0);
+    payDemand(state, 1);
+    buildPartial(state, 2, 3);
+    state.timeLeft = 96;
+    state.message = 'Two demands paid. Keep spelling — every letter is gone for good.';
+    return { screen: 'play', best: state.score };
   }
 
-  if (shot.shot === 'howto') {
-    // A fresh rack with the how-to panel open over it.
-    renderer.hideEnd();
-    renderer.renderAll();
-    renderer.showHowTo();
-    return { kind: 'howto' };
+  if (name === 'pay') {
+    payDemand(state, 0);
+    payDemand(state, 1);
+    payDemand(state, 2);
+    state.timeLeft = 121;
+    return { screen: 'play', best: state.score };
   }
 
-  if (shot.shot === 'over') {
-    // A won round: brew eight blends through the real fuse path, then show
-    // the end screen with the final score.
-    let guard = 0;
-    while (state.brewed.length < 8 && state.phase === 'playing' && guard < 40) {
-      guard += 1;
-      if (!brewOneRealBlend(state)) break;
-    }
-    renderer.renderAll();
-    renderer.showEnd();
-    return {
-      kind: 'over',
-      brewed: state.brewed.length,
-      score: state.score,
-      phase: state.phase,
-    };
+  if (name === 'over') {
+    payDemand(state, 0);
+    payDemand(state, 1);
+    payDemand(state, 2);
+    payDemand(state, 3);
+    payDemand(state, 4);
+    state.timeLeft = 41;
+    payDemand(state, 5);
+    return { screen: 'over', best: state.score };
   }
 
-  // Unknown shot: just show a fresh rack.
-  renderer.hideEnd();
-  renderer.renderAll();
-  return { kind: 'fresh' };
-}
-
-// expose for tests: a fresh game object without touching the live one.
-export function freshShotGame(seed) {
-  return newBlendGame(seed || 1);
+  state.status = 'title';
+  state.showHowto = true;
+  return { screen: 'title', best: 0 };
 }
